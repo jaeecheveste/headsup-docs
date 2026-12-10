@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, type Alert } from '@/lib/supabase'
 import { daysUntil, formatDate, relative, urgency } from '@/lib/dates'
+import EmailSettings from '@/components/EmailSettings'
 
 const WINDOW_LABEL: Record<number, string> = {
   30: 'Within 30 days',
@@ -14,7 +15,7 @@ const WINDOW_LABEL: Record<number, string> = {
 
 // The heads-up bell: unread count, a list of alerts, and a pop-up when one arrives live.
 // Alerts are created in the database (trigger + daily pg_cron job) and pushed here by Realtime.
-export default function Alerts({ userId, version }: { userId: string; version: number }) {
+export default function Alerts({ userId, email, version }: { userId: string; email: string; version: number }) {
   const [items, setItems] = useState<Alert[]>([])
   const [open, setOpen] = useState(false)
   const [toasts, setToasts] = useState<Alert[]>([])
@@ -90,6 +91,7 @@ export default function Alerts({ userId, version }: { userId: string; version: n
           <ul>
             {items.map(a => <AlertRow key={a.id} alert={a} onClick={() => markRead([a.id])} />)}
           </ul>
+          <EmailSettings email={email} />
         </div>
       )}
 

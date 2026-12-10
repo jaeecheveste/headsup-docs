@@ -186,3 +186,7 @@ textarea { resize: vertical; }
   /* The bell sits on the left on phones, so anchor the list to the screen, not the bell. */
   .alert-list { position: fixed; left: 16px; right: 16px; top: 72px; width: auto; }
 }
+
+.email-settings { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); display: grid; gap: 8px; justify-items: start; }
+.switch { display: flex; gap: 8px; align-items: flex-start; cursor: pointer; overflow-wrap: anywhere; }
+.switch input { margin-top: 3px; accent-color: var(--accent); }

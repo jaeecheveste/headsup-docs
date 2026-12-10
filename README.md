@@ -11,7 +11,8 @@ matter, and alerts you before they arrive.
 | Deadlines per document (renewals, payments, notice periods, expiries) | done: add by hand, Upcoming panel |
 | Suggested deadlines: dates found in the text + clauses that imply one, classified with embeddings | done (no API key) |
 | Alerts 30 / 7 / 1 days before, on the day and when overdue: bell + live pop-up | done |
-| Alerts by email / Telegram | planned |
+| Alerts by email (one email per run, most urgent first; on/off per user; test button) | done: Resend when hosted, local mail catcher in dev |
+| Alerts by Telegram | planned |
 
 Built entirely on Supabase:
 
@@ -25,6 +26,7 @@ Built entirely on Supabase:
 | Edge Functions | `embed` (index chunks), `search` (query), `suggest` (find deadlines) |
 | Triggers + **pg_cron** | Create alerts when a deadline is added, and every morning |
 | **Realtime** | Push new alerts to the browser: bell count + pop-up |
+| **pg_net** + **Vault** | The cron job calls `send-alerts`; its URL and key are stored encrypted in Vault |
 | Built-in AI (`Supabase.ai.Session('gte-small')`) | Embeddings: no API key, runs inside the function |
 
 ## Accounts and permissions
@@ -41,6 +43,7 @@ the API directly instead of using the app.
 | `deadline_suggestions` | only the owner, and only on their own documents |
 | `deadline_references` (shared reference phrases) | everyone signed in can read; only the server writes |
 | `alerts` | only the owner can read, mark read or delete; only the database creates them |
+| `email_settings` | only the owner, and only the on/off switch (the test-email rate limit is server-side) |
 | Files in Storage | only the owner, under `files/<user_id>/…` |
 | Search (`match_sections`, `hybrid_search`) | signed-in users, over their own chunks only |
 
@@ -81,6 +84,7 @@ step built so far against whatever Supabase `.env.local` points at (local or hos
 | 11 | Upcoming panel: add / edit / delete deadlines, grouped Overdue / This week / Within 30 days / Later; "+ Deadline from this passage" on search results | in the app: add deadlines yesterday, in 5 days, in 2 months; edit one; a second user sees none |
 | 12 | Suggested deadlines (`…06_deadline_suggestions.sql`, `suggest` function, Suggestions panel) | `npm run test:dates`, `npm run smoke`, upload a lease and Add / Dismiss suggestions |
 | 13 | Alerts (`…07_alerts.sql`: table, trigger, daily `pg_cron` job, Realtime; bell + pop-up in the app) | `npm run smoke`; add a deadline 3 days out and watch the pop-up |
+| 14 | Email alerts (`…08_email_alerts.sql`, `send-alerts` function, switch + test button under the bell) | `npm run db:reset && npm run smoke`; open http://127.0.0.1:54324 to read the mail |
 
 To try an earlier step: `git checkout <commit>`, `npm run db:reset`, `npm run smoke`
 (`git checkout main` to come back). On a hosted project, deploy the same way step by step:
@@ -97,9 +101,12 @@ supabase/migrations/…04_hybrid_search.sql     keyword column + hybrid_search()
 supabase/migrations/…05_deadlines.sql         deadlines table + RLS
 supabase/migrations/…06_deadline_suggestions.sql  reference phrases + suggestions table + RLS
 supabase/migrations/…07_alerts.sql            alerts table, trigger, daily pg_cron job, Realtime
+supabase/migrations/…08_email_alerts.sql      email settings, claim/release, cron → pg_net → send-alerts
 supabase/functions/embed/index.ts             embed + store a batch of chunks
 supabase/functions/search/index.ts            embed the query + run the search
 supabase/functions/suggest/index.ts           find dates + classify sentences → suggestions
+supabase/functions/send-alerts/index.ts       email new alerts (cron) or a test email (user)
+supabase/functions/_shared/email.ts           Resend / local Mailpit sender + the alert email
 supabase/functions/_shared/date-finder.ts     English/Spanish date finder (unit-tested)
 supabase/functions/_shared/                   CORS, user-scoped client, embedding model
 app/page.tsx                                  auth gate + layout
@@ -107,9 +114,11 @@ components/AuthForm.tsx, Library.tsx, SearchPanel.tsx
 components/Deadlines.tsx, DeadlineForm.tsx   Upcoming panel + add/edit form
 components/Suggestions.tsx                    suggested deadlines: Add / Dismiss
 components/Alerts.tsx                         bell, alert list, live pop-ups (Realtime)
+components/EmailSettings.tsx                  "Email me alerts" switch + "Send test email"
 lib/chunk.ts, lib/extract.ts, lib/supabase.ts, lib/dates.ts, lib/functions.ts
 scripts/smoke-test.mjs                        npm run smoke
 scripts/test-date-finder.mts                  npm run test:dates
+scripts/local-email-secrets.mjs               stores local Vault secrets (run by npm run db:reset)
 ```
 
 ## Run locally (needs Docker and Node 22.6+)
@@ -186,6 +195,35 @@ All in Postgres, no server to run:
 
 Hosted: the migration enables `pg_cron` and adds the table to Realtime, so `supabase db push` is
 enough (Dashboard → Integrations → Cron shows the job).
+
+## How email alerts work
+
+- Every 10 minutes a `pg_cron` job runs `dispatch_email_alerts()`. If no alert is waiting it stops
+  there (no function call). Otherwise it calls the `send-alerts` Edge Function with `pg_net`.
+- `send-alerts` claims the waiting alerts (so two runs can't send the same one), sends **one email
+  per user** listing them, most urgent first, and puts them back for the next run if sending fails.
+- Skipped: alerts already read in the app, older than 2 days, and users who switched email off
+  (bell → "Email me alerts"). "Send test email" sends a sample, at most once a minute.
+- The function URL and service role key live in **Supabase Vault**, never in the repo.
+
+**Locally** mail never leaves your machine: it lands in the Supabase mail catcher at
+http://127.0.0.1:54324. `npm run db:reset` stores the local Vault secrets for you.
+
+**Hosted** (needs a free [Resend](https://resend.com) account):
+
+```bash
+npx supabase secrets set RESEND_API_KEY=<your key> EMAIL_FROM="HeadsUp Docs <alerts@your-domain>" APP_URL=https://your-app-url
+npx supabase functions deploy send-alerts
+```
+
+Then once, in the Dashboard SQL editor (find both values under Project Settings → API):
+
+```sql
+select public.configure_alert_emails('https://<project-ref>.supabase.co', '<service_role key>');
+```
+
+`EMAIL_FROM` must use a domain you verified in Resend. Without one, use
+`onboarding@resend.dev`, which only delivers to the email of your Resend account.
 
 ## Embedding provider
 

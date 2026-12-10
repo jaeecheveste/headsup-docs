@@ -36,7 +36,7 @@ export default function Home() {
         </div>
         {session && (
           <div className="user">
-            <Alerts userId={session.user.id} version={version} />
+            <Alerts userId={session.user.id} email={session.user.email ?? ''} version={version} />
             <span className="muted">{session.user.email}</span>
             <button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
           </div>
