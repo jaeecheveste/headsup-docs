@@ -12,7 +12,8 @@
     "db:reset": "supabase db reset",
     "db:stop": "supabase stop",
     "functions:serve": "supabase functions serve",
-    "smoke": "node scripts/smoke-test.mjs"
+    "smoke": "node scripts/smoke-test.mjs",
+    "test:dates": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-date-finder.mts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -27,5 +28,8 @@
     "@types/react-dom": "^19.3.0",
     "supabase": "^3.6.0",
     "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=22.6"
   }
 }
