@@ -110,7 +110,7 @@ scripts/test-date-finder.mts                  npm run test:dates
 ```bash
 nvm use                            # .nvmrc pins Node 24 (Next.js 15 and the TS tests need it)
 npm install
-npm run db:start                   # first run downloads images
+npm run db:start                   # first run downloads images (includes Realtime)
 cp .env.local.example .env.local   # paste API_URL and ANON_KEY from `npx supabase status`
 npm run functions:serve            # in a second terminal
 npm run smoke                      # all checks should pass

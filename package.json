@@ -8,7 +8,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "db:start": "supabase start -x imgproxy,vector,logflare,supavisor,realtime",
+    "db:start": "supabase start -x imgproxy,vector,logflare,supavisor",
     "db:reset": "supabase db reset",
     "db:stop": "supabase stop",
     "functions:serve": "supabase functions serve",

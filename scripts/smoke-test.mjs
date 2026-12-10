@@ -140,12 +140,61 @@ check('user B cannot see user A\'s suggestions', sugSeenByB?.length === 0)
 const bSuggest = await fn(await b.functions.invoke('suggest', { body: { document_id: doc.id } }))
 check('user B cannot run suggest on user A\'s document', Boolean(bSuggest.error))
 
+// alerts (step 13): created by a trigger when a deadline enters a window, pushed with Realtime
+const tz = 'America/Argentina/Buenos_Aires'  // same as public.app_today()
+const todayAR = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date())
+const inDays = n => { const d = new Date(`${todayAR}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const pushed = []
+const channel = a.channel('smoke-alerts')
+  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'alerts' }, p => pushed.push(p.new))
+await new Promise(resolve => {
+  channel.subscribe(status => { if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') resolve() })
+  setTimeout(resolve, 8000)
+})
+await new Promise(r => setTimeout(r, 1500))  // let the change feed attach after SUBSCRIBED
+async function addDeadline(title, days) {
+  const { data, error } = await a.from('deadlines').insert({ document_id: doc.id, title, due_date: inDays(days) }).select().single()
+  if (error) throw new Error(error.message)
+  return data
+}
+const alertsFor = async id => (await a.from('alerts').select('threshold, read_at').eq('deadline_id', id)).data ?? []
+const in5 = await addDeadline('smoke: in 5 days', 5)
+check('a deadline 5 days away gets a 7-day alert right away', JSON.stringify((await alertsFor(in5.id)).map(x => x.threshold)) === '[7]')
+for (const [days, want] of [[1, 1], [0, 0], [-2, -1]]) {
+  const d = await addDeadline(`smoke: ${days} days`, days)
+  const got = (await alertsFor(d.id)).map(x => x.threshold)
+  check(`a deadline ${days} day(s) away gets the ${want === -1 ? 'overdue' : want + '-day'} alert`, JSON.stringify(got) === `[${want}]`, JSON.stringify(got))
+}
+for (const days of [60, -10]) {
+  const d = await addDeadline(`smoke: ${days} days`, days)
+  check(`no alert for a deadline ${days} days away`, (await alertsFor(d.id)).length === 0)
+}
+await a.from('deadlines').update({ due_date: inDays(20) }).eq('id', in5.id)
+check('moving a deadline replaces its unread alert (7-day → 30-day)', JSON.stringify((await alertsFor(in5.id)).map(x => x.threshold)) === '[30]')
+const t0 = Date.now()
+while (!pushed.some(x => x.deadline_id === in5.id) && Date.now() - t0 < 5000) await new Promise(r => setTimeout(r, 200))
+check('Realtime pushed the new alert to user A\'s browser', pushed.some(x => x.deadline_id === in5.id), `${pushed.length} pushed`)
+await a.removeChannel(channel)
+const { data: alertsSeenByB } = await b.from('alerts').select('id')
+check('user B cannot see user A\'s alerts', alertsSeenByB?.length === 0)
+const { error: forgeAlert } = await a.from('alerts').insert({ user_id: userId, deadline_id: in5.id, threshold: 7, due_date: inDays(1), title: 'fake' })
+check('nobody can create alerts by hand', Boolean(forgeAlert))
+const { data: [oneAlert] } = await a.from('alerts').select('id').eq('deadline_id', in5.id)
+const { error: retitle } = await a.from('alerts').update({ title: 'changed' }).eq('id', oneAlert.id)
+check('an alert\'s text cannot be changed', Boolean(retitle))
+const { error: markRead } = await a.from('alerts').update({ read_at: new Date().toISOString() }).eq('id', oneAlert.id)
+check('user A can mark their alert as read', !markRead, markRead?.message)
+const { error: runAll } = await a.rpc('generate_alerts')
+check('users cannot run the alert generator (it reads everyone\'s deadlines)', Boolean(runAll))
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 const { data: orphans } = await a.from('deadlines').select('id').eq('document_id', doc.id)
 check('deleting a document deletes its deadlines', orphans?.length === 0)
 const { data: orphanSugs } = await a.from('deadline_suggestions').select('id').eq('document_id', doc.id)
 check('…and its suggestions', orphanSugs?.length === 0)
+const { data: orphanAlerts } = await a.from('alerts').select('id')
+check('…and its alerts', orphanAlerts?.length === 0)
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed')
 process.exit(failed ? 1 : 0)
