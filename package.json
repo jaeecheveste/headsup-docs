@@ -9,7 +9,7 @@
     "start": "next start",
     "typecheck": "tsc --noEmit",
     "db:start": "supabase start -x imgproxy,vector,logflare,supavisor",
-    "db:reset": "supabase db reset",
+    "db:reset": "supabase db reset && node scripts/local-email-secrets.mjs",
     "db:stop": "supabase stop",
     "functions:serve": "supabase functions serve",
     "smoke": "node scripts/smoke-test.mjs",

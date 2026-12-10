@@ -78,6 +78,16 @@ check('user B\'s search returns nothing of user A', semB.results?.length === 0, 
 
 // storage bucket
 const userId = (await a.auth.getUser()).data.user.id
+
+// Listen for alerts over Realtime from the start: right after a db reset Realtime starts cold and
+// takes a few seconds before changes flow, so subscribing early keeps the alert check below honest.
+const pushed = []
+const channel = a.channel('smoke-alerts')
+  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'alerts' }, p => pushed.push(p.new))
+await new Promise(resolve => {
+  channel.subscribe(status => { if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') resolve() })
+  setTimeout(resolve, 8000)
+})
 const path = `${userId}/smoke.txt`
 const up = await a.storage.from('files').upload(path, new Blob(['hello']), { upsert: true })
 check('user A can upload into their own folder', !up.error, up.error?.message)
@@ -144,14 +154,6 @@ check('user B cannot run suggest on user A\'s document', Boolean(bSuggest.error)
 const tz = 'America/Argentina/Buenos_Aires'  // same as public.app_today()
 const todayAR = new Intl.DateTimeFormat('en-CA', { timeZone: tz }).format(new Date())
 const inDays = n => { const d = new Date(`${todayAR}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
-const pushed = []
-const channel = a.channel('smoke-alerts')
-  .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'alerts' }, p => pushed.push(p.new))
-await new Promise(resolve => {
-  channel.subscribe(status => { if (status === 'SUBSCRIBED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') resolve() })
-  setTimeout(resolve, 8000)
-})
-await new Promise(r => setTimeout(r, 1500))  // let the change feed attach after SUBSCRIBED
 async function addDeadline(title, days) {
   const { data, error } = await a.from('deadlines').insert({ document_id: doc.id, title, due_date: inDays(days) }).select().single()
   if (error) throw new Error(error.message)
@@ -172,7 +174,7 @@ for (const days of [60, -10]) {
 await a.from('deadlines').update({ due_date: inDays(20) }).eq('id', in5.id)
 check('moving a deadline replaces its unread alert (7-day → 30-day)', JSON.stringify((await alertsFor(in5.id)).map(x => x.threshold)) === '[30]')
 const t0 = Date.now()
-while (!pushed.some(x => x.deadline_id === in5.id) && Date.now() - t0 < 5000) await new Promise(r => setTimeout(r, 200))
+while (!pushed.some(x => x.deadline_id === in5.id) && Date.now() - t0 < 8000) await new Promise(r => setTimeout(r, 200))
 check('Realtime pushed the new alert to user A\'s browser', pushed.some(x => x.deadline_id === in5.id), `${pushed.length} pushed`)
 await a.removeChannel(channel)
 const { data: alertsSeenByB } = await b.from('alerts').select('id')
@@ -186,6 +188,56 @@ const { error: markRead } = await a.from('alerts').update({ read_at: new Date().
 check('user A can mark their alert as read', !markRead, markRead?.message)
 const { error: runAll } = await a.rpc('generate_alerts')
 check('users cannot run the alert generator (it reads everyone\'s deadlines)', Boolean(runAll))
+
+// email alerts (step 14): only against the local stack, where mail goes to Mailpit
+const local = /127\.0\.0\.1|localhost/.test(env.NEXT_PUBLIC_SUPABASE_URL)
+if (!local) {
+  console.log('SKIP  email checks (they read the local mail catcher)')
+} else {
+  const { execSync } = await import('node:child_process')
+  const st = Object.fromEntries(execSync('npx supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    .trim().split('\n').filter(l => l.includes('=')).map(l => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1).replace(/^"|"$/g, '')]))
+  const admin = createClient(env.NEXT_PUBLIC_SUPABASE_URL, st.SERVICE_ROLE_KEY, { auth: { persistSession: false } })
+  const mailpit = st.MAILPIT_URL ?? 'http://127.0.0.1:54324'
+  const emailA = (await a.auth.getUser()).data.user.email
+  const inbox = async to => (await (await fetch(`${mailpit}/api/v1/search?query=${encodeURIComponent(`to:${to}`)}`)).json()).messages ?? []
+  const waitMail = async (to, n, ms = 15000) => {
+    const t0 = Date.now(); let m = []
+    while (Date.now() - t0 < ms) { m = await inbox(to); if (m.length >= n) break; await new Promise(r => setTimeout(r, 500)) }
+    return m
+  }
+  const { data: reqId, error: dispatchErr } = await admin.rpc('dispatch_email_alerts')
+  check('the cron dispatcher calls send-alerts when alerts are waiting', !dispatchErr && reqId !== null, dispatchErr?.message)
+  const mails = await waitMail(emailA, 1)
+  check('user A gets one email for all their new alerts', mails.length === 1, `${mails.length} emails`)
+  const mail = mails[0] ? await (await fetch(`${mailpit}/api/v1/message/${mails[0].ID}`)).json() : null
+  check('…listing their deadlines', /smoke: 1 days/.test(mail?.Text ?? '') && /smoke: in 5 days/.test(mail?.Text ?? '') === false,
+    mail?.Subject)  // the in-5-days deadline's alert was marked read above, so it is not emailed
+  const { data: emailed } = await a.from('alerts').select('emailed_at').is('read_at', null)
+  check('…and those alerts are marked emailed', emailed?.length > 0 && emailed.every(x => x.emailed_at))
+  const { data: again } = await admin.rpc('dispatch_email_alerts')
+  check('nothing waiting → the dispatcher does not call the function', again === null)
+  await new Promise(r => setTimeout(r, 1500))
+  check('…and no second email', (await inbox(emailA)).length === 1)
+
+  const { error: optOut } = await a.from('email_settings').upsert({ alerts_email: false }, { onConflict: 'user_id' })
+  check('user A can turn email alerts off', !optOut, optOut?.message)
+  await addDeadline('smoke: opted out', 2)
+  const { data: whenOff } = await admin.rpc('dispatch_email_alerts')
+  check('…then new alerts are not emailed', whenOff === null)
+  const { error: forgeTest } = await a.from('email_settings').update({ last_test_at: null }).eq('user_id', userId)
+  check('users cannot reset the test-email rate limit', Boolean(forgeTest))
+  const { data: settingsSeenByB } = await b.from('email_settings').select('user_id')
+  check('user B cannot see user A\'s email settings', settingsSeenByB?.length === 0)
+
+  const { data: t1, error: t1Err } = await a.functions.invoke('send-alerts', { body: { test: true } })
+  const testMails = await waitMail(emailA, 2, 8000)
+  check('"Send test email" sends a sample to the signed-in user', t1?.sent === true && testMails.some(m => m.Subject.startsWith('[Test]')), t1Err?.message)
+  const { error: t2Err } = await a.functions.invoke('send-alerts', { body: { test: true } })
+  check('…at most once a minute', t2Err?.context?.status === 429, String(t2Err?.context?.status))
+  const { error: notCron } = await a.functions.invoke('send-alerts', { body: {} })
+  check('a signed-in user cannot trigger sending everyone\'s alerts', notCron?.context?.status === 403, String(notCron?.context?.status))
+}
 
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
