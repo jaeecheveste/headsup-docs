@@ -1,0 +1,90 @@
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --text: #16181d;
+  --muted: #69707d;
+  --border: #e2e5ea;
+  --accent: #3ecf8e;
+  --accent-text: #0b2a1c;
+  --mark: #fff1a8;
+  --error: #c0392b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #111315;
+    --card: #1a1d21;
+    --text: #e9ecef;
+    --muted: #9aa1ab;
+    --border: #2b3036;
+    --mark: #5c4d00;
+    --error: #ff7a6b;
+  }
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+h1 { margin: 0; font-size: 1.6rem; }
+h2 { margin: 0 0 12px; font-size: 1.05rem; }
+.muted { color: var(--muted); font-size: 0.88rem; }
+.error { color: var(--error); font-size: 0.9rem; }
+
+.shell { max-width: 1200px; margin: 0 auto; padding: 24px 16px 48px; }
+.topbar { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 20px; flex-wrap: wrap; }
+.topbar p { margin: 4px 0 0; }
+.user { display: flex; gap: 10px; align-items: center; }
+
+.grid { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 16px; align-items: start; }
+@media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+.auth { max-width: 380px; }
+.auth form { display: grid; gap: 12px; }
+label { display: grid; gap: 4px; font-size: 0.9rem; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+input[type="email"], input[type="password"], .searchbar input {
+  width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--text); font: inherit;
+}
+button {
+  padding: 9px 16px; border-radius: 8px; border: 1px solid transparent; cursor: pointer;
+  background: var(--accent); color: var(--accent-text); font: inherit; font-weight: 600;
+}
+button:disabled { opacity: 0.55; cursor: default; }
+button.ghost { background: transparent; color: var(--text); border-color: var(--border); font-weight: 500; }
+button.small { padding: 2px 8px; }
+button.link { background: none; border: 0; padding: 0; color: var(--text); font-weight: 500; text-align: left; text-decoration: underline; text-decoration-color: var(--border); }
+
+.drop {
+  display: grid; gap: 4px; place-items: center; text-align: center; padding: 24px 12px;
+  border: 2px dashed var(--border); border-radius: 10px; cursor: pointer;
+}
+.drop.over, .drop:hover { border-color: var(--accent); }
+
+.progress { margin-top: 12px; }
+.bar { display: inline-block; width: 100%; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden; vertical-align: middle; }
+.bar > span { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+
+.docs { list-style: none; padding: 0; margin: 14px 0 0; display: grid; gap: 6px; }
+.docs li { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.docs li:last-child { border-bottom: 0; }
+.docs .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.searchbar { display: flex; gap: 8px; }
+.modes { margin: 10px 0 4px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border: 1px solid var(--border); border-radius: 999px; cursor: pointer; font-size: 0.85rem; }
+.chip input { display: none; }
+.chip.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); }
+
+.results { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+.results li { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.results p { margin: 6px 0 0; white-space: pre-wrap; }
+.meta { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.score { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.score .bar { width: 60px; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
