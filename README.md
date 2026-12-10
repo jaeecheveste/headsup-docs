@@ -8,9 +8,8 @@ matter, and alerts you before they arrive.
 | Feature | State |
 |---|---|
 | Accounts, per-user documents, upload, search by meaning + keywords | done |
-| Deadlines per document (renewals, payments, notice periods, expiries): database | done |
-| Deadlines: screens to view and add them | next |
-| Automatic date extraction from documents | planned |
+| Deadlines per document (renewals, payments, notice periods, expiries) | done: add by hand, Upcoming panel |
+| Automatic date extraction from documents | next: rule-based date finder (no API key) |
 | Alerts before each deadline (in-app, email/Telegram) | planned |
 
 Built entirely on Supabase:
@@ -73,6 +72,7 @@ step built so far against whatever Supabase `.env.local` points at (local or hos
 | 7 | Hybrid search (`…04_hybrid_search.sql`) + mode toggle | `npm run smoke`, search an exact code in both modes |
 | 9 | Project description + feature status | read the README |
 | 10 | `deadlines` table with per-user permissions (`…05_deadlines.sql`) | `npm run db:reset && npm run smoke` |
+| 11 | Upcoming panel: add / edit / delete deadlines, grouped Overdue / This week / Within 30 days / Later; "+ Deadline from this passage" on search results | in the app: add deadlines yesterday, in 5 days, in 2 months; edit one; a second user sees none |
 
 To try an earlier step: `git checkout <commit>`, `npm run db:reset`, `npm run smoke`
 (`git checkout main` to come back). On a hosted project, deploy the same way step by step:
@@ -92,7 +92,8 @@ supabase/functions/search/index.ts            embed the query + run the search
 supabase/functions/_shared/                   CORS, user-scoped client, embedding model
 app/page.tsx                                  auth gate + layout
 components/AuthForm.tsx, Library.tsx, SearchPanel.tsx
-lib/chunk.ts, lib/extract.ts, lib/supabase.ts
+components/Deadlines.tsx, DeadlineForm.tsx   Upcoming panel + add/edit form
+lib/chunk.ts, lib/extract.ts, lib/supabase.ts, lib/dates.ts
 scripts/smoke-test.mjs                        npm run smoke
 ```
 

@@ -2,14 +2,20 @@
 
 import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
-import { supabase } from '@/lib/supabase'
+import { supabase, type DeadlineTarget } from '@/lib/supabase'
 import AuthForm from '@/components/AuthForm'
 import Library from '@/components/Library'
+import Deadlines from '@/components/Deadlines'
+import DeadlineForm from '@/components/DeadlineForm'
 import SearchPanel from '@/components/SearchPanel'
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null)
   const [ready, setReady] = useState(false)
+  // Bumped whenever documents or deadlines change, so every panel reloads its data.
+  const [version, setVersion] = useState(0)
+  const [formTarget, setFormTarget] = useState<DeadlineTarget | null>(null)
+  const changed = () => setVersion(v => v + 1)
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true) })
@@ -24,7 +30,7 @@ export default function Home() {
       <header className="topbar">
         <div>
           <h1>HeadsUp Docs</h1>
-          <p className="muted">Upload documents, then search them by meaning, not just keywords.</p>
+          <p className="muted">Upload documents once. Get a heads-up before the dates that matter.</p>
         </div>
         {session && (
           <div className="user">
@@ -38,9 +44,20 @@ export default function Home() {
         <AuthForm />
       ) : (
         <div className="grid">
-          <Library userId={session.user.id} />
-          <SearchPanel />
+          <Library userId={session.user.id} version={version} onChange={changed} onAddDeadline={setFormTarget} />
+          <div className="stack">
+            <Deadlines version={version} onChange={changed} onEdit={setFormTarget} />
+            <SearchPanel version={version} onAddDeadline={setFormTarget} />
+          </div>
         </div>
+      )}
+
+      {formTarget && (
+        <DeadlineForm
+          target={formTarget}
+          onClose={() => setFormTarget(null)}
+          onSaved={() => { setFormTarget(null); changed() }}
+        />
       )}
     </main>
   )

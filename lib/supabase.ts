@@ -15,6 +15,7 @@ export type DocumentRow = {
   storage_path: string | null
   chunk_count: number
   created_at: string
+  deadlines?: { count: number }[]   // from select('*, deadlines(count)')
 }
 
 export type SearchResult = {
@@ -25,4 +26,35 @@ export type SearchResult = {
   content: string
   similarity: number
   score?: number
+}
+
+export const DEADLINE_KINDS = ['renewal', 'payment', 'notice', 'expiry', 'adjustment', 'other'] as const
+export type DeadlineKind = (typeof DEADLINE_KINDS)[number]
+
+export type Deadline = {
+  id: number
+  document_id: number
+  section_id: number | null
+  kind: DeadlineKind
+  title: string
+  due_date: string            // YYYY-MM-DD
+  amount: number | null
+  currency: string | null
+  details: string | null
+  source: 'manual' | 'extracted'
+  created_at: string
+}
+
+export type DeadlineWithDoc = Deadline & {
+  documents: { name: string; storage_path: string | null } | null
+}
+
+// What the deadline form is opened for: a new deadline on a document (optionally from a
+// search-result passage), or an existing deadline to edit.
+export type DeadlineTarget = {
+  documentId: number
+  documentName: string
+  sectionId?: number | null
+  details?: string
+  deadline?: Deadline
 }

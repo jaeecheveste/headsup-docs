@@ -1,17 +1,39 @@
 'use client'
 
-import { useState } from 'react'
-import { supabase, type SearchResult } from '@/lib/supabase'
+import { useEffect, useState } from 'react'
+import { supabase, type Deadline, type DeadlineTarget, type SearchResult } from '@/lib/supabase'
+import { formatDate } from '@/lib/dates'
 
 type Mode = 'hybrid' | 'semantic'
 
-export default function SearchPanel() {
+type Badge = Pick<Deadline, 'id' | 'section_id' | 'title' | 'due_date'>
+
+export default function SearchPanel({
+  version,
+  onAddDeadline,
+}: {
+  version: number
+  onAddDeadline: (target: DeadlineTarget) => void
+}) {
   const [query, setQuery] = useState('')
   const [mode, setMode] = useState<Mode>('hybrid')
   const [results, setResults] = useState<SearchResult[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ms, setMs] = useState<number | null>(null)
+  const [badges, setBadges] = useState<Map<number, Badge[]>>(new Map())
+
+  // Deadlines already attached to the passages on screen (refreshed when deadlines change).
+  useEffect(() => {
+    const ids = results?.map(r => r.id) ?? []
+    if (ids.length === 0) { setBadges(new Map()); return }
+    supabase.from('deadlines').select('id, section_id, title, due_date').in('section_id', ids).order('due_date')
+      .then(({ data }) => {
+        const map = new Map<number, Badge[]>()
+        for (const d of (data ?? []) as Badge[]) map.set(d.section_id!, [...(map.get(d.section_id!) ?? []), d])
+        setBadges(map)
+      })
+  }, [results, version])
 
   async function search(e?: React.FormEvent) {
     e?.preventDefault()
@@ -63,6 +85,16 @@ export default function SearchPanel() {
               </span>
             </div>
             <p>{highlight(r.content, query)}</p>
+            <div className="result-foot">
+              {badges.get(r.id)?.map(b => (
+                <span key={b.id} className="badge" title="Deadline from this passage">
+                  📅 {formatDate(b.due_date)} · {b.title}
+                </span>
+              ))}
+              <button className="ghost small" onClick={() => onAddDeadline({
+                documentId: r.document_id, documentName: r.document_name, sectionId: r.id, details: r.content.slice(0, 280),
+              })}>+ Deadline from this passage</button>
+            </div>
           </li>
         ))}
       </ol>

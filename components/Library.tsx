@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { supabase, type DocumentRow } from '@/lib/supabase'
+import { supabase, type DeadlineTarget, type DocumentRow } from '@/lib/supabase'
 import { chunkText } from '@/lib/chunk'
 import { ACCEPTED, extractText } from '@/lib/extract'
 
@@ -15,7 +15,17 @@ const RETRIES = 2
 
 type Progress = { file: string; step: string; done: number; total: number }
 
-export default function Library({ userId }: { userId: string }) {
+export default function Library({
+  userId,
+  version,
+  onChange,
+  onAddDeadline,
+}: {
+  userId: string
+  version: number
+  onChange: () => void
+  onAddDeadline: (target: DeadlineTarget) => void
+}) {
   const [docs, setDocs] = useState<DocumentRow[]>([])
   const [progress, setProgress] = useState<Progress | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -23,12 +33,12 @@ export default function Library({ userId }: { userId: string }) {
   const input = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async () => {
-    const { data, error } = await supabase.from('documents').select('*').order('created_at', { ascending: false })
+    const { data, error } = await supabase.from('documents').select('*, deadlines(count)').order('created_at', { ascending: false })
     if (error) setError(error.message)
     else setDocs(data ?? [])
   }, [])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => { load() }, [load, version])
 
   async function ingest(file: File) {
     setProgress({ file: file.name, step: 'Reading text', done: 0, total: 1 })
@@ -82,14 +92,14 @@ export default function Library({ userId }: { userId: string }) {
     }
     setProgress(null)
     if (input.current) input.current.value = ''
-    await load()
+    onChange()
   }
 
   async function remove(doc: DocumentRow) {
-    if (!confirm(`Delete "${doc.name}"?`)) return
+    if (!confirm(`Delete "${doc.name}" and its deadlines?`)) return
     await supabase.from('documents').delete().eq('id', doc.id)
     if (doc.storage_path) await supabase.storage.from('files').remove([doc.storage_path])
-    await load()
+    onChange()
   }
 
   async function open(doc: DocumentRow) {
@@ -128,8 +138,16 @@ export default function Library({ userId }: { userId: string }) {
         {docs.map(doc => (
           <li key={doc.id}>
             <button className="link" onClick={() => open(doc)} title="Open original">{doc.name}</button>
-            <span className="muted">{doc.chunk_count} chunks</span>
-            <button className="ghost small" onClick={() => remove(doc)} aria-label={`Delete ${doc.name}`}>✕</button>
+            <span className="muted">
+              {doc.chunk_count} chunks
+              {(doc.deadlines?.[0]?.count ?? 0) > 0 && <> · {doc.deadlines![0].count} deadline{doc.deadlines![0].count > 1 ? 's' : ''}</>}
+            </span>
+            <span className="doc-actions">
+              <button className="ghost small" onClick={() => onAddDeadline({ documentId: doc.id, documentName: doc.name })}>
+                + Deadline
+              </button>
+              <button className="ghost small" onClick={() => remove(doc)} aria-label={`Delete ${doc.name}`}>✕</button>
+            </span>
           </li>
         ))}
       </ul>
