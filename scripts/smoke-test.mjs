@@ -76,6 +76,17 @@ check('search by meaning finds the lease clause (no shared words)', top?.idx ===
 const semB = await fn(await b.functions.invoke('search', { body: { query: 'terminate lease early', mode: 'semantic' } }))
 check('user B\'s search returns nothing of user A', semB.results?.length === 0, semB.error)
 
+// storage bucket
+const userId = (await a.auth.getUser()).data.user.id
+const path = `${userId}/smoke.txt`
+const up = await a.storage.from('files').upload(path, new Blob(['hello']), { upsert: true })
+check('user A can upload into their own folder', !up.error, up.error?.message)
+const peek = await b.storage.from('files').download(path)
+check('user B cannot download user A\'s file', Boolean(peek.error))
+const wrongFolder = await b.storage.from('files').upload(`${userId}/evil.txt`, new Blob(['x']))
+check('user B cannot upload into user A\'s folder', Boolean(wrongFolder.error))
+await a.storage.from('files').remove([path])
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 

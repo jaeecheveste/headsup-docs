@@ -1,21 +1,45 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
+import AuthForm from '@/components/AuthForm'
+import Library from '@/components/Library'
 
-// Step 1: prove the app can reach Supabase. Replaced by the real UI in step 5.
 export default function Home() {
-  const [status, setStatus] = useState('Checking connection…')
+  const [session, setSession] = useState<Session | null>(null)
+  const [ready, setReady] = useState(false)
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ error }) =>
-      setStatus(error ? `Supabase error: ${error.message}` : `Connected to ${process.env.NEXT_PUBLIC_SUPABASE_URL}`))
+    supabase.auth.getSession().then(({ data }) => { setSession(data.session); setReady(true) })
+    const { data } = supabase.auth.onAuthStateChange((_e, s) => setSession(s))
+    return () => data.subscription.unsubscribe()
   }, [])
+
+  if (!ready) return null
 
   return (
     <main className="shell">
-      <h1>Doc Search</h1>
-      <p className="muted">{status}</p>
+      <header className="topbar">
+        <div>
+          <h1>Doc Search</h1>
+          <p className="muted">Upload documents, then search them by meaning, not just keywords.</p>
+        </div>
+        {session && (
+          <div className="user">
+            <span className="muted">{session.user.email}</span>
+            <button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+          </div>
+        )}
+      </header>
+
+      {!session ? (
+        <AuthForm />
+      ) : (
+        <div className="grid">
+          <Library userId={session.user.id} />
+        </div>
+      )}
     </main>
   )
 }
