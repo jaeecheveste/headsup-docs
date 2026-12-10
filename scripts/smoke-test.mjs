@@ -47,6 +47,25 @@ check('user B cannot see user A\'s document (RLS)', seenByB?.length === 0)
 const { data: seenByAnon } = await client().from('documents').select('id')
 check('signed-out visitors see no documents', (seenByAnon?.length ?? 0) === 0)
 
+// embed Edge Function
+const chunks = [
+  'The tenant may terminate this lease early by giving sixty days written notice and paying a fee equal to one month of rent.',
+  'Pets are not allowed in the apartment without prior written consent from the landlord. Reference code ZX-4471.',
+  'Preheat the oven to 220 degrees and knead the dough for ten minutes until it becomes smooth and elastic.',
+]
+for (const batch of [[0, 1], [2]]) {
+  const r = await fn(await a.functions.invoke('embed', {
+    body: { document_id: doc.id, chunks: batch.map(i => ({ idx: i, content: chunks[i] })) },
+  }))
+  if (r.error) check(`embed call for chunks ${batch}`, false, r.error)
+}
+const { count } = await a.from('sections').select('id', { count: 'exact', head: true }).eq('document_id', doc.id)
+check('embed function stored 3 chunks with vectors', count === 3, `${count} rows`)
+const forged = await fn(await b.functions.invoke('embed', {
+  body: { document_id: doc.id, chunks: [{ idx: 9, content: 'injected text' }] },
+}))
+check('user B cannot add chunks to user A\'s document', Boolean(forged.error))
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 
