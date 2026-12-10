@@ -23,7 +23,7 @@ export default function Home() {
     <main className="shell">
       <header className="topbar">
         <div>
-          <h1>Doc Search</h1>
+          <h1>HeadsUp Docs</h1>
           <p className="muted">Upload documents, then search them by meaning, not just keywords.</p>
         </div>
         {session && (

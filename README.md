@@ -1,6 +1,9 @@
-# Doc Search
+# HeadsUp Docs
 
-Upload documents and search them **by meaning**. Built entirely on Supabase:
+**Your documents give you a heads-up.** Upload a document once; HeadsUp Docs reads it, lets you
+search it by meaning, and (next) warns you when something in it matters.
+
+Built entirely on Supabase:
 
 | Supabase feature | Used for |
 |---|---|
