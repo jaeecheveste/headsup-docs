@@ -10,7 +10,8 @@
     "db:start": "supabase start -x imgproxy,vector,logflare,supavisor,realtime",
     "db:reset": "supabase db reset",
     "db:stop": "supabase stop",
-    "functions:serve": "supabase functions serve"
+    "functions:serve": "supabase functions serve",
+    "smoke": "node scripts/smoke-test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
