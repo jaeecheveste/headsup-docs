@@ -30,9 +30,17 @@ export default function Home() {
   return (
     <main className="shell">
       <header className="topbar">
-        <div>
-          <h1>HeadsUp Docs</h1>
-          <p className="muted">Upload documents once. Get a heads-up before the dates that matter.</p>
+        <div className="brand">
+          <span className="logo" aria-hidden>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"
+              strokeLinecap="round" strokeLinejoin="round">
+              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+            </svg>
+          </span>
+          <div>
+            <h1>HeadsUp Docs</h1>
+            {session && <p className="muted">Upload documents once. Get a heads-up before the dates that matter.</p>}
+          </div>
         </div>
         {session && (
           <div className="user">
@@ -44,7 +52,25 @@ export default function Home() {
       </header>
 
       {!session ? (
-        <AuthForm />
+        <section className="landing">
+          <div className="hero">
+            <span className="eyebrow">Contracts · bills · leases · policies</span>
+            <h2 className="hero-title">Never miss a date<br />buried in a document.</h2>
+            <p className="hero-sub">
+              Upload a contract, bill or filing. HeadsUp Docs reads it, finds the dates and deadlines that
+              matter, and alerts you before they arrive.
+            </p>
+            <ol className="steps">
+              <li><strong>Upload</strong><span>PDF, text or Markdown. Stays private to your account.</span></li>
+              <li><strong>We find the dates</strong><span>Renewals, payments, notice periods, expiries, price adjustments.</span></li>
+              <li><strong>You get a heads-up</strong><span>30, 7 and 1 day before: live in the app and by email.</span></li>
+            </ol>
+            <p className="built">
+              Built on Supabase: Auth · Storage · pgvector · Edge Functions (built-in AI) · pg_cron · Realtime
+            </p>
+          </div>
+          <AuthForm />
+        </section>
       ) : (
         <div className="grid">
           <Library userId={session.user.id} version={version} onChange={changed} onAddDeadline={setFormTarget} />

@@ -1,36 +1,48 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import { supabase } from '@/lib/supabase'
 
 // Email + password: no emails needed, so it is reliable in a live demo.
 // On a hosted project, turn off Authentication → Providers → Email → "Confirm email".
 export default function AuthForm() {
-  const [email, setEmail] = useState('')
-  const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(null)
 
-  async function submit(mode: 'in' | 'up') {
-    setBusy(true); setError(null)
-    const { error } = mode === 'in'
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password })
-    if (error) setError(error.message)
+  // Both buttons submit the form, so the browser checks the fields first, and the values are read
+  // from the form itself (password-manager autofill doesn't always reach React state).
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const mode = ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value === 'up' ? 'up' : 'in'
+    const form = new FormData(e.currentTarget)
+    const email = String(form.get('email') ?? '').trim()
+    const password = String(form.get('password') ?? '')
+    if (!email || password.length < 6) { setError('Enter your email and a password of at least 6 characters.'); return }
+
+    setBusy(true); setError(null); setNotice(null)
+    if (mode === 'in') {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) setError(error.message)
+    } else {
+      const { data, error } = await supabase.auth.signUp({ email, password })
+      if (error) setError(error.message)
+      else if (!data.session) setNotice('Account created. Check your email to confirm it, then sign in.')
+    }
     setBusy(false)
   }
 
   return (
     <section className="card auth">
-      <h2>Sign in</h2>
-      <form onSubmit={e => { e.preventDefault(); submit('in') }}>
-        <label>Email<input type="email" value={email} onChange={e => setEmail(e.target.value)} required /></label>
-        <label>Password<input type="password" value={password} minLength={6}
-          onChange={e => setPassword(e.target.value)} required /></label>
+      <h2>Sign in or create an account</h2>
+      <form onSubmit={submit}>
+        <label>Email<input name="email" type="email" autoComplete="email" required /></label>
+        <label>Password<input name="password" type="password" autoComplete="current-password" minLength={6} required /></label>
         {error && <p className="error">{error}</p>}
+        {notice && <p className="small-note">{notice}</p>}
         <div className="row">
-          <button type="submit" disabled={busy}>Sign in</button>
-          <button type="button" className="ghost" disabled={busy} onClick={() => submit('up')}>Create account</button>
+          <button type="submit" name="mode" value="in" disabled={busy}>Sign in</button>
+          <button type="submit" name="mode" value="up" className="ghost" disabled={busy}>Create account</button>
         </div>
       </form>
     </section>
