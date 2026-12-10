@@ -8,3 +8,9 @@ export function userClient(req: Request) {
     { global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } } },
   )
 }
+
+// Server-only client that bypasses RLS. Use it only for shared, non-user data
+// (e.g. filling in deadline_references embeddings), never for a user's own rows.
+export function adminClient() {
+  return createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+}

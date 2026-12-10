@@ -108,10 +108,44 @@ check('user A cannot create a deadline owned by user B', Boolean(giveError))
 const { data: moved } = await b.from('deadlines').update({ title: 'hijacked' }).eq('id', dl?.id).select()
 check('user B cannot edit user A\'s deadline', (moved?.length ?? 0) === 0)
 
+// suggested deadlines (step 12): date finder + embedding classification
+const datedChunk = 'The first rent adjustment will apply on 15/12/2027 according to the IPC index. The contract ends on 28 February 2029.'
+const add = await fn(await a.functions.invoke('embed', { body: { document_id: doc.id, chunks: [{ idx: 3, content: datedChunk }] } }))
+if (add.error) check('embed the dated chunk', false, add.error)
+async function suggestAll(client, documentId) {
+  let cursor = 0, created = 0
+  for (let calls = 0; cursor !== null && calls < 50; calls++) {
+    let r
+    for (let attempt = 0; attempt < 3; attempt++) {  // the CPU limit can cut a call off: retry it
+      r = await fn(await client.functions.invoke('suggest', { body: { document_id: documentId, cursor } }))
+      if (!r.error || /not found/.test(r.error)) break
+    }
+    if (r.error) return { error: r.error }
+    created += r.created
+    cursor = r.next_cursor
+  }
+  return { created }
+}
+const first = await suggestAll(a, doc.id)
+check('suggest runs over the document', !first.error, first.error)
+const { data: sugs } = await a.from('deadline_suggestions').select('kind, title, due_date').eq('document_id', doc.id)
+const has = (kind, date) => sugs?.some(x => x.kind === kind && x.due_date === date)
+check('finds "15/12/2027" as a price adjustment', has('adjustment', '2027-12-15'), JSON.stringify(sugs))
+check('finds "28 February 2029" as the contract end', has('expiry', '2029-02-28'))
+check('flags "sixty days written notice" as a notice clause without a date', has('notice', null))
+const again = await suggestAll(a, doc.id)
+check('running it again creates no duplicates', again.created === 0, `${again.created} new`)
+const { data: sugSeenByB } = await b.from('deadline_suggestions').select('id')
+check('user B cannot see user A\'s suggestions', sugSeenByB?.length === 0)
+const bSuggest = await fn(await b.functions.invoke('suggest', { body: { document_id: doc.id } }))
+check('user B cannot run suggest on user A\'s document', Boolean(bSuggest.error))
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 const { data: orphans } = await a.from('deadlines').select('id').eq('document_id', doc.id)
 check('deleting a document deletes its deadlines', orphans?.length === 0)
+const { data: orphanSugs } = await a.from('deadline_suggestions').select('id').eq('document_id', doc.id)
+check('…and its suggestions', orphanSugs?.length === 0)
 
 console.log(failed ? `\n${failed} check(s) failed` : '\nAll checks passed')
 process.exit(failed ? 1 : 0)
