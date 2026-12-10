@@ -32,6 +32,14 @@ export default function AuthForm() {
     setBusy(false)
   }
 
+  // One click, no email: Supabase creates a temporary private account (anonymous sign-in).
+  async function guest() {
+    setBusy(true); setError(null); setNotice(null)
+    const { error } = await supabase.auth.signInAnonymously()
+    if (error) setError(error.message.includes('nonymous') ? 'Guest access is turned off right now. Create an account instead.' : error.message)
+    setBusy(false)
+  }
+
   return (
     <section className="card auth">
       <h2>Sign in or create an account</h2>
@@ -45,6 +53,9 @@ export default function AuthForm() {
           <button type="submit" name="mode" value="up" className="ghost" disabled={busy}>Create account</button>
         </div>
       </form>
+      <div className="or"><span>or</span></div>
+      <button type="button" className="guest" onClick={guest} disabled={busy}>Try it as a guest</button>
+      <p className="small-note">No email needed. Your guest documents stay private, but are gone once you sign out.</p>
     </section>
   )
 }

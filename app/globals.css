@@ -213,3 +213,8 @@ body { background:
   font-weight: 700; font-size: 0.85rem; background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
 .steps span { color: var(--muted); font-size: 0.9rem; }
 .built { color: var(--muted); font-size: 0.8rem; margin: 0; }
+
+.or { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.8rem; margin: 14px 0 10px; }
+.or::before, .or::after { content: ""; flex: 1; height: 1px; background: var(--border); }
+.guest { width: 100%; background: var(--accent); color: var(--accent-text); font-weight: 600; }
+.auth .guest + .small-note { margin-top: 8px; }

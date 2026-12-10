@@ -11,6 +11,7 @@ export default function EmailSettings({ email }: { email: string }) {
   const [sending, setSending] = useState(false)
 
   useEffect(() => {
+    if (!email) return
     supabase.from('email_settings').select('alerts_email').maybeSingle()
       .then(({ data }) => setOn(data?.alerts_email ?? true))   // no row yet = on
   }, [])
@@ -29,6 +30,10 @@ export default function EmailSettings({ email }: { email: string }) {
     const { data, error } = await supabase.functions.invoke('send-alerts', { body: { test: true } })
     setSending(false)
     setStatus(error ? { text: await errorText(error), error: true } : { text: `Test email sent to ${data.to}.` })
+  }
+
+  if (!email) {
+    return <div className="email-settings"><p className="small-note">Guests get alerts here in the app. Create an account to also get them by email.</p></div>
   }
 
   return (

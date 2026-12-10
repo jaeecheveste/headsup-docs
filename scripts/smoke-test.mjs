@@ -239,6 +239,25 @@ if (!local) {
   check('a signed-in user cannot trigger sending everyone\'s alerts', notCron?.context?.status === 403, String(notCron?.context?.status))
 }
 
+// guests (anonymous sign-in): same rules as everyone, just no email
+const g = client()
+const { data: guestAuth, error: guestErr } = await g.auth.signInAnonymously()
+if (guestErr) {
+  console.log(`SKIP  guest checks (${guestErr.message}; turn on Authentication → Allow anonymous sign-ins)`)
+} else {
+  check('a visitor can try the app as a guest (no email)', guestAuth.user?.is_anonymous === true && !guestAuth.user.email)
+  const { data: guestSees } = await g.from('documents').select('id')
+  check('a guest sees none of user A\'s documents', guestSees?.length === 0)
+  const { data: gDoc, error: gDocErr } = await g.from('documents').insert({ name: 'guest.txt' }).select().single()
+  check('a guest can add their own document', !gDocErr, gDocErr?.message)
+  const { data: gDl } = await g.from('deadlines').insert({ document_id: gDoc?.id, title: 'guest: tomorrow', due_date: inDays(1) }).select().single()
+  const { data: gAlerts } = await g.from('alerts').select('threshold').eq('deadline_id', gDl?.id ?? -1)
+  check('…and gets in-app alerts', gAlerts?.length === 1)
+  const { data: aSeesGuest } = await a.from('documents').select('id').eq('id', gDoc?.id ?? -1)
+  check('user A cannot see the guest\'s documents', aSeesGuest?.length === 0)
+  if (gDoc) await g.from('documents').delete().eq('id', gDoc.id)
+}
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 const { data: orphans } = await a.from('deadlines').select('id').eq('document_id', doc.id)

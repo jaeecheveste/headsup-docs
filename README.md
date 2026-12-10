@@ -31,7 +31,7 @@ Built entirely on Supabase:
 
 ## Accounts and permissions
 
-Everyone signs in (email + password, Supabase Auth). Every piece of data belongs to the logged-in
+Everyone signs in (email + password, Supabase Auth), or clicks **Try it as a guest** (Supabase anonymous sign-in: a private temporary account, no email; in-app alerts only). Every piece of data belongs to the logged-in
 user, and Postgres Row Level Security enforces it on the server, so it holds even if someone calls
 the API directly instead of using the app.
 
@@ -147,7 +147,8 @@ npm run dev                        # http://localhost:3000
    npx supabase functions deploy search
    ```
    (`db push` asks for the database password you set when creating the project.)
-3. Dashboard → Authentication → Providers → Email: turn **off** "Confirm email"
+3. Dashboard → Authentication → Sign In / Providers: turn **on** "Allow anonymous sign-ins" (guest button).
+   Then Providers → Email: turn **off** "Confirm email"
    (otherwise sign-up waits for an email, and the default mailer is rate-limited).
 4. Put the project URL and anon/publishable key (Project Settings → API) in `.env.local`,
    run `npm run smoke`, then `npm run dev`, or deploy the frontend to Vercel with the same two env vars.

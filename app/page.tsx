@@ -45,8 +45,11 @@ export default function Home() {
         {session && (
           <div className="user">
             <Alerts userId={session.user.id} email={session.user.email ?? ''} version={version} />
-            <span className="muted">{session.user.email}</span>
-            <button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
+            <span className="muted">{session.user.is_anonymous ? 'Guest' : session.user.email}</span>
+            <button className="ghost" onClick={() => {
+              if (session.user.is_anonymous && !confirm('Sign out of the guest account? Its documents will be gone.')) return
+              supabase.auth.signOut()
+            }}>Sign out</button>
           </div>
         )}
       </header>
