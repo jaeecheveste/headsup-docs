@@ -5,6 +5,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import AuthForm from '@/components/AuthForm'
 import Library from '@/components/Library'
+import SearchPanel from '@/components/SearchPanel'
 
 export default function Home() {
   const [session, setSession] = useState<Session | null>(null)
@@ -38,6 +39,7 @@ export default function Home() {
       ) : (
         <div className="grid">
           <Library userId={session.user.id} />
+          <SearchPanel />
         </div>
       )}
     </main>
