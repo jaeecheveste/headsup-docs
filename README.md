@@ -1,0 +1,141 @@
+# Doc Search
+
+Upload documents and search them **by meaning**. Built entirely on Supabase:
+
+| Supabase feature | Used for |
+|---|---|
+| Auth (email + password) | Accounts |
+| Storage (private `files` bucket) | Original uploads, under `<user_id>/…` |
+| Postgres + **pgvector** | `sections.embedding vector(384)` + HNSW index |
+| Full-text search (`tsvector`) | Keyword half of hybrid search |
+| Row Level Security | Each user only sees and searches their own documents |
+| Edge Functions | `embed` (index chunks) and `search` (query) |
+| Built-in AI (`Supabase.ai.Session('gte-small')`) | Embeddings: no API key, runs inside the function |
+
+## How it works
+
+```
+Browser: file ─► extract text (pdf.js for PDFs) ─► split into ~900-char chunks
+         ├─► Storage: files/<user_id>/<file>
+         ├─► insert documents row
+         └─► Edge Function `embed`, 2 chunks per call, one call at a time ─► gte-small ─► insert sections rows
+
+Browser: query ─► Edge Function `search` ─► gte-small(query)
+         ─► rpc hybrid_search / match_sections ─► ranked chunks with similarity
+```
+
+Text is extracted and chunked **in the browser** so each Edge Function call stays small and fast
+(Edge Functions have tight time limits; one big "embed the whole PDF" call would time out).
+
+## Built in steps
+
+Each commit adds one piece and can be tested on its own. `npm run smoke` runs the checks for every
+step built so far against whatever Supabase `.env.local` points at (local or hosted).
+
+| Step | Adds | How to test |
+|---|---|---|
+| 1 | Next.js app + Supabase client | `npm run dev` shows "Connected to …" |
+| 2 | `documents` / `sections` tables, pgvector, RLS (`…01_schema.sql`) | `npm run db:reset && npm run smoke` |
+| 3 | `embed` Edge Function + model switch | `npm run functions:serve`, then `npm run smoke` |
+| 4 | `match_sections()` + `search` function (`…02_semantic_search.sql`) | `npm run smoke` |
+| 5 | Storage bucket (`…03_storage.sql`), sign-in, upload UI | `npm run smoke`, then upload files in `npm run dev` |
+| 6 | Search UI | search in the app with a question that shares no words with the answer |
+| 7 | Hybrid search (`…04_hybrid_search.sql`) + mode toggle | `npm run smoke`, search an exact code in both modes |
+
+To try an earlier step: `git checkout <commit>`, `npm run db:reset`, `npm run smoke`
+(`git checkout main` to come back). On a hosted project, deploy the same way step by step:
+`npx supabase db push` applies only the migrations it hasn't applied yet, and
+`npx supabase functions deploy <name>` deploys one function.
+
+## Files
+
+```
+supabase/migrations/…01_schema.sql            tables, indexes, RLS, grants
+supabase/migrations/…02_semantic_search.sql   match_sections()
+supabase/migrations/…03_storage.sql           private "files" bucket + policies
+supabase/migrations/…04_hybrid_search.sql     keyword column + hybrid_search()
+supabase/functions/embed/index.ts             embed + store a batch of chunks
+supabase/functions/search/index.ts            embed the query + run the search
+supabase/functions/_shared/                   CORS, user-scoped client, embedding model
+app/page.tsx                                  auth gate + layout
+components/AuthForm.tsx, Library.tsx, SearchPanel.tsx
+lib/chunk.ts, lib/extract.ts, lib/supabase.ts
+scripts/smoke-test.mjs                        npm run smoke
+```
+
+## Run locally (needs Docker)
+
+```bash
+npm install
+npm run db:start                   # first run downloads images
+cp .env.local.example .env.local   # paste API_URL and ANON_KEY from `npx supabase status`
+npm run functions:serve            # in a second terminal
+npm run smoke                      # all checks should pass
+npm run dev                        # http://localhost:3000
+```
+
+`db:start` applies the migrations. After changing them, run `npm run db:reset` (wipes local data).
+
+## Deploy to a hosted project (what you demo)
+
+1. Create a project at supabase.com.
+2. Link and push:
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase db push
+   npx supabase functions deploy embed
+   npx supabase functions deploy search
+   ```
+   (`db push` asks for the database password you set when creating the project.)
+3. Dashboard → Authentication → Providers → Email: turn **off** "Confirm email"
+   (otherwise sign-up waits for an email, and the default mailer is rate-limited).
+4. Put the project URL and anon/publishable key (Project Settings → API) in `.env.local`,
+   run `npm run smoke`, then `npm run dev`, or deploy the frontend to Vercel with the same two env vars.
+
+No SQL editor clicks needed: everything is in the migrations.
+
+## Embedding provider
+
+`supabase/functions/_shared/model.ts` supports two providers, both 384-dim (no schema change):
+
+| | `gte-small` (default) | `openai` |
+|---|---|---|
+| Setup | nothing | `npx supabase secrets set EMBEDDING_PROVIDER=openai OPENAI_API_KEY=sk-...` |
+| Languages | English | multilingual (Spanish works) |
+| Speed | ~0.7 s per 2 chunks, sequential (CPU-limited) | one call for up to 64 chunks |
+| Future | Supabase logs a warning that built-in inference may be deprecated | stable API |
+
+Locally, put the same variables in `supabase/functions/.env`. With `openai`, raise `BATCH` (e.g. 32)
+and `PARALLEL` (e.g. 3) in `components/Library.tsx`. **Don't mix providers**: after switching,
+delete and re-upload documents.
+
+## Limits to know
+
+- **Edge Function CPU limit (~2 s).** gte-small uses ~0.5 s of CPU per 900-char chunk, so the browser
+  sends 2 chunks per call, one call at a time, and retries a call that gets cut off. Parallel calls
+  share one worker's CPU budget and all fail together, so don't raise `PARALLEL` with gte-small.
+  Measured locally: a 40-chunk document indexes in ~30 s.
+- **gte-small similarity scores are compressed**: unrelated text still scores ~0.70–0.75 and good
+  matches ~0.80–0.92. Judge by the ranking, not the absolute percentage.
+- **gte-small is English-focused** and reads up to ~512 tokens per chunk. For Spanish or mixed
+  documents use `EMBEDDING_PROVIDER=openai` (see above).
+- **Scanned PDFs** have no text layer: they upload but produce no chunks (the app says so).
+- Keep demo files to a few dozen pages; big files just take longer (progress bar shows it).
+
+## Demo script (2 minutes)
+
+1. Sign up, drop 2–3 documents (a contract, a manual, some notes).
+2. Search a question that shares **no words** with the answer, in "Meaning only" mode, and show it
+   still finds the right passage.
+3. Search an exact code / name and show "Hybrid" catches what pure meaning misses.
+4. Sign in as a second user: their search returns nothing from the first user's files (RLS).
+
+## Stretch goals
+
+1. **Ask**: a third Edge Function that sends the top 5 chunks to a chat model (Claude, OpenAI)
+   and returns an answer with citations to `document_name` + chunk.
+2. **Background ingestion**: Storage upload → database trigger → `pgmq` queue → cron-run worker,
+   so large files index without the browser staying open.
+3. **Filters**: search within one document or a date range (add `where` clauses to the SQL functions).
+4. **Show in context**: click a result to see the chunks before and after it (`idx ± 1`).
