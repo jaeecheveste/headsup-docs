@@ -3,8 +3,11 @@
 import { useState } from 'react'
 import { supabase, type SearchResult } from '@/lib/supabase'
 
+type Mode = 'hybrid' | 'semantic'
+
 export default function SearchPanel() {
   const [query, setQuery] = useState('')
+  const [mode, setMode] = useState<Mode>('hybrid')
   const [results, setResults] = useState<SearchResult[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -15,7 +18,7 @@ export default function SearchPanel() {
     if (!query.trim()) return
     setBusy(true); setError(null)
     const t0 = performance.now()
-    const { data, error } = await supabase.functions.invoke('search', { body: { query, match_count: 8 } })
+    const { data, error } = await supabase.functions.invoke('search', { body: { query, mode, match_count: 8 } })
     setMs(Math.round(performance.now() - t0))
     if (error) setError(error.message)
     else setResults(data.results ?? [])
@@ -35,7 +38,15 @@ export default function SearchPanel() {
         <button type="submit" disabled={busy || !query.trim()}>{busy ? 'Searching…' : 'Search'}</button>
       </form>
 
-      {ms !== null && results && <p className="muted">{results.length} results · {ms} ms</p>}
+      <div className="row modes" role="radiogroup" aria-label="Search mode">
+        {(['hybrid', 'semantic'] as Mode[]).map(m => (
+          <label key={m} className={`chip ${mode === m ? 'on' : ''}`}>
+            <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} />
+            {m === 'hybrid' ? 'Hybrid (meaning + keywords)' : 'Meaning only'}
+          </label>
+        ))}
+        {ms !== null && results && <span className="muted">{results.length} results · {ms} ms</span>}
+      </div>
 
       {error && <p className="error">{error}</p>}
 

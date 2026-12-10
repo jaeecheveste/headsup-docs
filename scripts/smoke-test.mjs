@@ -87,6 +87,10 @@ const wrongFolder = await b.storage.from('files').upload(`${userId}/evil.txt`, n
 check('user B cannot upload into user A\'s folder', Boolean(wrongFolder.error))
 await a.storage.from('files').remove([path])
 
+// hybrid search
+const hyb = await fn(await a.functions.invoke('search', { body: { query: 'ZX-4471', mode: 'hybrid', match_count: 3 } }))
+check('hybrid search finds an exact code', hyb.results?.[0]?.idx === 1, hyb.error ?? `top: chunk ${hyb.results?.[0]?.idx}`)
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 
