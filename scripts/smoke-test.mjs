@@ -66,6 +66,16 @@ const forged = await fn(await b.functions.invoke('embed', {
 }))
 check('user B cannot add chunks to user A\'s document', Boolean(forged.error))
 
+// semantic search
+const sem = await fn(await a.functions.invoke('search', {
+  body: { query: 'how can I get out of my rental contract before it ends?', mode: 'semantic', match_count: 3 },
+}))
+const top = sem.results?.[0]
+check('search by meaning finds the lease clause (no shared words)', top?.idx === 0,
+  sem.error ?? `top: chunk ${top?.idx}, similarity ${top?.similarity?.toFixed(3)}`)
+const semB = await fn(await b.functions.invoke('search', { body: { query: 'terminate lease early', mode: 'semantic' } }))
+check('user B\'s search returns nothing of user A', semB.results?.length === 0, semB.error)
+
 // clean up (the two test users stay in Auth; delete them from the dashboard if you like)
 await a.from('documents').delete().eq('id', doc.id)
 
