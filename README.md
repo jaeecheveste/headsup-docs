@@ -8,7 +8,8 @@ matter, and alerts you before they arrive.
 | Feature | State |
 |---|---|
 | Accounts, per-user documents, upload, search by meaning + keywords | done |
-| Deadlines per document (renewals, payments, notice periods, expiries) | in progress |
+| Deadlines per document (renewals, payments, notice periods, expiries): database | done |
+| Deadlines: screens to view and add them | next |
 | Automatic date extraction from documents | planned |
 | Alerts before each deadline (in-app, email/Telegram) | planned |
 
@@ -23,6 +24,23 @@ Built entirely on Supabase:
 | Row Level Security | Each user only sees and searches their own documents |
 | Edge Functions | `embed` (index chunks) and `search` (query) |
 | Built-in AI (`Supabase.ai.Session('gte-small')`) | Embeddings: no API key, runs inside the function |
+
+## Accounts and permissions
+
+Everyone signs in (email + password, Supabase Auth). Every piece of data belongs to the logged-in
+user, and Postgres Row Level Security enforces it on the server, so it holds even if someone calls
+the API directly instead of using the app.
+
+| Data | Who can read / change it |
+|---|---|
+| `documents` | only the user who uploaded it |
+| `sections` (chunks + vectors) | only the owner of the parent document |
+| `deadlines` | only the owner, and only on their own documents |
+| Files in Storage | only the owner, under `files/<user_id>/…` |
+| Search (`match_sections`, `hybrid_search`) | signed-in users, over their own chunks only |
+
+Deleting a document deletes its chunks and deadlines. `npm run smoke` checks these rules with two
+test users every run.
 
 ## How it works
 
@@ -53,6 +71,8 @@ step built so far against whatever Supabase `.env.local` points at (local or hos
 | 5 | Storage bucket (`…03_storage.sql`), sign-in, upload UI | `npm run smoke`, then upload files in `npm run dev` |
 | 6 | Search UI | search in the app with a question that shares no words with the answer |
 | 7 | Hybrid search (`…04_hybrid_search.sql`) + mode toggle | `npm run smoke`, search an exact code in both modes |
+| 9 | Project description + feature status | read the README |
+| 10 | `deadlines` table with per-user permissions (`…05_deadlines.sql`) | `npm run db:reset && npm run smoke` |
 
 To try an earlier step: `git checkout <commit>`, `npm run db:reset`, `npm run smoke`
 (`git checkout main` to come back). On a hosted project, deploy the same way step by step:
@@ -66,6 +86,7 @@ supabase/migrations/…01_schema.sql            tables, indexes, RLS, grants
 supabase/migrations/…02_semantic_search.sql   match_sections()
 supabase/migrations/…03_storage.sql           private "files" bucket + policies
 supabase/migrations/…04_hybrid_search.sql     keyword column + hybrid_search()
+supabase/migrations/…05_deadlines.sql         deadlines table + RLS
 supabase/functions/embed/index.ts             embed + store a batch of chunks
 supabase/functions/search/index.ts            embed the query + run the search
 supabase/functions/_shared/                   CORS, user-scoped client, embedding model
