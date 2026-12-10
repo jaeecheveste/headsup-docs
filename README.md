@@ -10,7 +10,8 @@ matter, and alerts you before they arrive.
 | Accounts, per-user documents, upload, search by meaning + keywords | done |
 | Deadlines per document (renewals, payments, notice periods, expiries) | done: add by hand, Upcoming panel |
 | Suggested deadlines: dates found in the text + clauses that imply one, classified with embeddings | done (no API key) |
-| Alerts before each deadline (in-app, email/Telegram) | planned |
+| Alerts 30 / 7 / 1 days before, on the day and when overdue: bell + live pop-up | done |
+| Alerts by email / Telegram | planned |
 
 Built entirely on Supabase:
 
@@ -21,7 +22,9 @@ Built entirely on Supabase:
 | Postgres + **pgvector** | `sections.embedding vector(384)` + HNSW index |
 | Full-text search (`tsvector`) | Keyword half of hybrid search |
 | Row Level Security | Each user only sees and searches their own documents |
-| Edge Functions | `embed` (index chunks) and `search` (query) |
+| Edge Functions | `embed` (index chunks), `search` (query), `suggest` (find deadlines) |
+| Triggers + **pg_cron** | Create alerts when a deadline is added, and every morning |
+| **Realtime** | Push new alerts to the browser: bell count + pop-up |
 | Built-in AI (`Supabase.ai.Session('gte-small')`) | Embeddings: no API key, runs inside the function |
 
 ## Accounts and permissions
@@ -37,6 +40,7 @@ the API directly instead of using the app.
 | `deadlines` | only the owner, and only on their own documents |
 | `deadline_suggestions` | only the owner, and only on their own documents |
 | `deadline_references` (shared reference phrases) | everyone signed in can read; only the server writes |
+| `alerts` | only the owner can read, mark read or delete; only the database creates them |
 | Files in Storage | only the owner, under `files/<user_id>/…` |
 | Search (`match_sections`, `hybrid_search`) | signed-in users, over their own chunks only |
 
@@ -76,6 +80,7 @@ step built so far against whatever Supabase `.env.local` points at (local or hos
 | 10 | `deadlines` table with per-user permissions (`…05_deadlines.sql`) | `npm run db:reset && npm run smoke` |
 | 11 | Upcoming panel: add / edit / delete deadlines, grouped Overdue / This week / Within 30 days / Later; "+ Deadline from this passage" on search results | in the app: add deadlines yesterday, in 5 days, in 2 months; edit one; a second user sees none |
 | 12 | Suggested deadlines (`…06_deadline_suggestions.sql`, `suggest` function, Suggestions panel) | `npm run test:dates`, `npm run smoke`, upload a lease and Add / Dismiss suggestions |
+| 13 | Alerts (`…07_alerts.sql`: table, trigger, daily `pg_cron` job, Realtime; bell + pop-up in the app) | `npm run smoke`; add a deadline 3 days out and watch the pop-up |
 
 To try an earlier step: `git checkout <commit>`, `npm run db:reset`, `npm run smoke`
 (`git checkout main` to come back). On a hosted project, deploy the same way step by step:
@@ -91,6 +96,7 @@ supabase/migrations/…03_storage.sql           private "files" bucket + policie
 supabase/migrations/…04_hybrid_search.sql     keyword column + hybrid_search()
 supabase/migrations/…05_deadlines.sql         deadlines table + RLS
 supabase/migrations/…06_deadline_suggestions.sql  reference phrases + suggestions table + RLS
+supabase/migrations/…07_alerts.sql            alerts table, trigger, daily pg_cron job, Realtime
 supabase/functions/embed/index.ts             embed + store a batch of chunks
 supabase/functions/search/index.ts            embed the query + run the search
 supabase/functions/suggest/index.ts           find dates + classify sentences → suggestions
@@ -100,6 +106,7 @@ app/page.tsx                                  auth gate + layout
 components/AuthForm.tsx, Library.tsx, SearchPanel.tsx
 components/Deadlines.tsx, DeadlineForm.tsx   Upcoming panel + add/edit form
 components/Suggestions.tsx                    suggested deadlines: Add / Dismiss
+components/Alerts.tsx                         bell, alert list, live pop-ups (Realtime)
 lib/chunk.ts, lib/extract.ts, lib/supabase.ts, lib/dates.ts, lib/functions.ts
 scripts/smoke-test.mjs                        npm run smoke
 scripts/test-date-finder.mts                  npm run test:dates
@@ -161,6 +168,24 @@ Measured on sample documents (lease, invoice, warranty/insurance, decoys): 11/11
 labelled correctly; unrelated dates ("founded on…", "conference on…") come out as a generic
 "Date in document". Tune by editing the phrases in the migration or the thresholds in
 `supabase/functions/suggest/index.ts`.
+
+## How alerts work
+
+All in Postgres, no server to run:
+
+- A deadline gets an alert when it enters a window: **30 days**, **7 days**, **1 day**, **the day
+  itself**, or **overdue** (up to 3 days late). Only the most urgent window counts, so a deadline
+  added 5 days ahead gets the 7-day alert, not the 30-day one too.
+- A **trigger** creates the alert as soon as a deadline is added or its date changes (a moved
+  deadline drops its unread alerts). A **`pg_cron` job** runs `generate_alerts()` every day at
+  12:00 UTC (09:00 in Buenos Aires) as deadlines move into the next window. Re-running never
+  duplicates.
+- "Today" is Argentina time (`public.app_today()`; change the zone there).
+- The `alerts` table is in the **Realtime** publication: the bell's count and a pop-up update the
+  moment an alert is created, only for its owner (RLS applies to Realtime too).
+
+Hosted: the migration enables `pg_cron` and adds the table to Realtime, so `supabase db push` is
+enough (Dashboard → Integrations → Cron shows the job).
 
 ## Embedding provider
 

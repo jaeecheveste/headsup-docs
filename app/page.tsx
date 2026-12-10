@@ -7,6 +7,7 @@ import AuthForm from '@/components/AuthForm'
 import Library from '@/components/Library'
 import Deadlines from '@/components/Deadlines'
 import Suggestions from '@/components/Suggestions'
+import Alerts from '@/components/Alerts'
 import DeadlineForm from '@/components/DeadlineForm'
 import SearchPanel from '@/components/SearchPanel'
 
@@ -35,6 +36,7 @@ export default function Home() {
         </div>
         {session && (
           <div className="user">
+            <Alerts userId={session.user.id} version={version} />
             <span className="muted">{session.user.email}</span>
             <button className="ghost" onClick={() => supabase.auth.signOut()}>Sign out</button>
           </div>

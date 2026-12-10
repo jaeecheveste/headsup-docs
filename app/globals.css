@@ -159,3 +159,30 @@ textarea { resize: vertical; }
 .suggestion .match { font-variant-numeric: tabular-nums; }
 .suggestion .actions { flex-direction: column; }
 @media (max-width: 560px) { .suggestion .actions { flex-direction: row; } }
+
+/* ── Alerts: bell, list, live pop-ups ── */
+.alerts { position: relative; }
+.bell { position: relative; padding: 7px 9px; line-height: 0; color: var(--text); }
+.bell-count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 999px; background: var(--overdue); color: #fff; font-size: 0.72rem; font-weight: 700;
+  display: grid; place-items: center; }
+.alert-list { position: absolute; right: 0; top: calc(100% + 8px); width: min(380px, calc(100vw - 32px));
+  max-height: 70vh; overflow: auto; z-index: 20; box-shadow: 0 12px 32px rgb(0 0 0 / 0.25); }
+.alert-list h2 { margin: 0; }
+.alert-list ul { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; }
+.row.between { justify-content: space-between; }
+.alert-btn { width: 100%; display: grid; gap: 2px; justify-items: start; text-align: left; padding: 8px 10px;
+  background: transparent; color: var(--text); border: 1px solid var(--border); border-radius: 8px; font-weight: 400; }
+.alert-row.unread .alert-btn { border-left: 4px solid var(--accent); }
+.alert-row.read .alert-btn { opacity: 0.6; }
+.alert-title { font-weight: 600; }
+.toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 30;
+  width: min(340px, calc(100vw - 32px)); }
+.toast { display: grid; gap: 2px; padding: 12px 14px; border-left: 4px solid var(--accent);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.3); animation: toast-in 0.25s ease-out; }
+@keyframes toast-in { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+@media (max-width: 560px) {
+  /* The bell sits on the left on phones, so anchor the list to the screen, not the bell. */
+  .alert-list { position: fixed; left: 16px; right: 16px; top: 72px; width: auto; }
+}

@@ -88,7 +88,7 @@ export default function SearchPanel({
             <div className="result-foot">
               {badges.get(r.id)?.map(b => (
                 <span key={b.id} className="badge" title="Deadline from this passage">
-                  📅 {formatDate(b.due_date)} · {b.title}
+                  Deadline {formatDate(b.due_date)} · {b.title}
                 </span>
               ))}
               <button className="ghost small" onClick={() => onAddDeadline({

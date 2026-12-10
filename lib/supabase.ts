@@ -74,3 +74,14 @@ export type Suggestion = {
   status: 'pending' | 'accepted' | 'dismissed'
   documents?: { name: string } | null
 }
+
+export type Alert = {
+  id: number
+  deadline_id: number
+  threshold: number            // 30, 7, 1, 0 (today) or -1 (overdue)
+  due_date: string
+  title: string
+  document_name: string | null
+  created_at: string
+  read_at: string | null
+}
