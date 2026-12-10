@@ -1,7 +1,16 @@
 # HeadsUp Docs
 
-**Your documents give you a heads-up.** Upload a document once; HeadsUp Docs reads it, lets you
-search it by meaning, and (next) warns you when something in it matters.
+Upload contracts, bills and filings. HeadsUp Docs reads them, finds the dates and deadlines that
+matter, and alerts you before they arrive.
+
+**Status**
+
+| Feature | State |
+|---|---|
+| Accounts, per-user documents, upload, search by meaning + keywords | done |
+| Deadlines per document (renewals, payments, notice periods, expiries) | in progress |
+| Automatic date extraction from documents | planned |
+| Alerts before each deadline (in-app, email/Telegram) | planned |
 
 Built entirely on Supabase:
 

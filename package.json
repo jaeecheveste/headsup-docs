@@ -1,5 +1,6 @@
 {
   "name": "headsup-docs",
+  "description": "Upload contracts, bills and filings. HeadsUp Docs reads them, finds the dates and deadlines that matter, and alerts you before they arrive.",
   "private": true,
   "version": "0.1.0",
   "scripts": {
