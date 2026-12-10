@@ -149,3 +149,13 @@ select, textarea, .modal input {
   background: var(--bg); color: var(--text); font: inherit;
 }
 textarea { resize: vertical; }
+
+/* ── Suggested deadlines ── */
+.suggestions { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.small-note { margin: -6px 0 10px; font-size: 0.82rem; }
+.deadline.nodate { border-left-color: var(--accent); }
+.pill.nodate { color: var(--accent); }
+.suggestion .snippet { font-size: 0.85rem; color: var(--text); opacity: 0.85; }
+.suggestion .match { font-variant-numeric: tabular-nums; }
+.suggestion .actions { flex-direction: column; }
+@media (max-width: 560px) { .suggestion .actions { flex-direction: row; } }

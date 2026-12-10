@@ -57,4 +57,20 @@ export type DeadlineTarget = {
   sectionId?: number | null
   details?: string
   deadline?: Deadline
+  // Opening the form from a suggestion: its values are prefilled, and saving accepts it.
+  suggestion?: Suggestion
+}
+
+export type Suggestion = {
+  id: number
+  document_id: number
+  section_id: number
+  kind: DeadlineKind
+  title: string
+  due_date: string | null     // null: the clause implies a deadline but states no date
+  date_text: string | null
+  snippet: string
+  score: number
+  status: 'pending' | 'accepted' | 'dismissed'
+  documents?: { name: string } | null
 }

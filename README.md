@@ -9,7 +9,7 @@ matter, and alerts you before they arrive.
 |---|---|
 | Accounts, per-user documents, upload, search by meaning + keywords | done |
 | Deadlines per document (renewals, payments, notice periods, expiries) | done: add by hand, Upcoming panel |
-| Automatic date extraction from documents | next: rule-based date finder (no API key) |
+| Suggested deadlines: dates found in the text + clauses that imply one, classified with embeddings | done (no API key) |
 | Alerts before each deadline (in-app, email/Telegram) | planned |
 
 Built entirely on Supabase:
@@ -35,10 +35,12 @@ the API directly instead of using the app.
 | `documents` | only the user who uploaded it |
 | `sections` (chunks + vectors) | only the owner of the parent document |
 | `deadlines` | only the owner, and only on their own documents |
+| `deadline_suggestions` | only the owner, and only on their own documents |
+| `deadline_references` (shared reference phrases) | everyone signed in can read; only the server writes |
 | Files in Storage | only the owner, under `files/<user_id>/…` |
 | Search (`match_sections`, `hybrid_search`) | signed-in users, over their own chunks only |
 
-Deleting a document deletes its chunks and deadlines. `npm run smoke` checks these rules with two
+Deleting a document deletes its chunks, deadlines and suggestions. `npm run smoke` checks these rules with two
 test users every run.
 
 ## How it works
@@ -73,6 +75,7 @@ step built so far against whatever Supabase `.env.local` points at (local or hos
 | 9 | Project description + feature status | read the README |
 | 10 | `deadlines` table with per-user permissions (`…05_deadlines.sql`) | `npm run db:reset && npm run smoke` |
 | 11 | Upcoming panel: add / edit / delete deadlines, grouped Overdue / This week / Within 30 days / Later; "+ Deadline from this passage" on search results | in the app: add deadlines yesterday, in 5 days, in 2 months; edit one; a second user sees none |
+| 12 | Suggested deadlines (`…06_deadline_suggestions.sql`, `suggest` function, Suggestions panel) | `npm run test:dates`, `npm run smoke`, upload a lease and Add / Dismiss suggestions |
 
 To try an earlier step: `git checkout <commit>`, `npm run db:reset`, `npm run smoke`
 (`git checkout main` to come back). On a hosted project, deploy the same way step by step:
@@ -87,19 +90,25 @@ supabase/migrations/…02_semantic_search.sql   match_sections()
 supabase/migrations/…03_storage.sql           private "files" bucket + policies
 supabase/migrations/…04_hybrid_search.sql     keyword column + hybrid_search()
 supabase/migrations/…05_deadlines.sql         deadlines table + RLS
+supabase/migrations/…06_deadline_suggestions.sql  reference phrases + suggestions table + RLS
 supabase/functions/embed/index.ts             embed + store a batch of chunks
 supabase/functions/search/index.ts            embed the query + run the search
+supabase/functions/suggest/index.ts           find dates + classify sentences → suggestions
+supabase/functions/_shared/date-finder.ts     English/Spanish date finder (unit-tested)
 supabase/functions/_shared/                   CORS, user-scoped client, embedding model
 app/page.tsx                                  auth gate + layout
 components/AuthForm.tsx, Library.tsx, SearchPanel.tsx
 components/Deadlines.tsx, DeadlineForm.tsx   Upcoming panel + add/edit form
-lib/chunk.ts, lib/extract.ts, lib/supabase.ts, lib/dates.ts
+components/Suggestions.tsx                    suggested deadlines: Add / Dismiss
+lib/chunk.ts, lib/extract.ts, lib/supabase.ts, lib/dates.ts, lib/functions.ts
 scripts/smoke-test.mjs                        npm run smoke
+scripts/test-date-finder.mts                  npm run test:dates
 ```
 
-## Run locally (needs Docker)
+## Run locally (needs Docker and Node 22.6+)
 
 ```bash
+nvm use                            # .nvmrc pins Node 24 (Next.js 15 and the TS tests need it)
 npm install
 npm run db:start                   # first run downloads images
 cp .env.local.example .env.local   # paste API_URL and ANON_KEY from `npx supabase status`
@@ -129,6 +138,30 @@ npm run dev                        # http://localhost:3000
 
 No SQL editor clicks needed: everything is in the migrations.
 
+## How suggested deadlines work
+
+After an upload (or **Find dates** on a document) the `suggest` Edge Function:
+
+1. **Finds candidate sentences**: ones with a future date (`date-finder.ts`: `15/12/2026`,
+   `1 de marzo de 2027`, `March 1, 2027`, ISO…) and ones that describe a period without a date
+   ("sixty days written notice", "adjusted every 6 months").
+2. **Classifies each sentence with embeddings**: it embeds the sentence and compares it (cosine
+   similarity) with reference phrases stored in `deadline_references`, one or more per kind:
+   adjustment, notice, renewal, payment, expiry, start. The closest kind wins if it is close enough
+   (≥ 0.82 for dated sentences, otherwise "Date in document"; ≥ 0.80 for undated clauses, otherwise
+   nothing). Embeddings are weak at opposites ("starts" vs "ends"), so for start/end a keyword check
+   picks the direction.
+3. **Saves suggestions**, never duplicated on re-runs; dismissed ones stay dismissed. **Add** opens
+   the deadline form prefilled (a clause without a date asks you to pick one); **Dismiss** hides it.
+
+The reference phrases' own embeddings are computed by the function the first time it runs, a few
+per call (the first upload on a fresh project takes a few extra seconds).
+
+Measured on sample documents (lease, invoice, warranty/insurance, decoys): 11/11 dates and clauses
+labelled correctly; unrelated dates ("founded on…", "conference on…") come out as a generic
+"Date in document". Tune by editing the phrases in the migration or the thresholds in
+`supabase/functions/suggest/index.ts`.
+
 ## Embedding provider
 
 `supabase/functions/_shared/model.ts` supports two providers, both 384-dim (no schema change):
@@ -153,7 +186,9 @@ delete and re-upload documents.
 - **gte-small similarity scores are compressed**: unrelated text still scores ~0.70–0.75 and good
   matches ~0.80–0.92. Judge by the ranking, not the absolute percentage.
 - **gte-small is English-focused** and reads up to ~512 tokens per chunk. For Spanish or mixed
-  documents use `EMBEDDING_PROVIDER=openai` (see above).
+  documents use `EMBEDDING_PROVIDER=openai` (see above). The date finder itself reads Spanish
+  dates either way; it's the classification and search that get weaker. If you switch provider,
+  also clear `deadline_references.embedding` so the reference phrases are re-embedded.
 - **Scanned PDFs** have no text layer: they upload but produce no chunks (the app says so).
 - Keep demo files to a few dozen pages; big files just take longer (progress bar shows it).
 

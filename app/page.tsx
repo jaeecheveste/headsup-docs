@@ -6,6 +6,7 @@ import { supabase, type DeadlineTarget } from '@/lib/supabase'
 import AuthForm from '@/components/AuthForm'
 import Library from '@/components/Library'
 import Deadlines from '@/components/Deadlines'
+import Suggestions from '@/components/Suggestions'
 import DeadlineForm from '@/components/DeadlineForm'
 import SearchPanel from '@/components/SearchPanel'
 
@@ -46,6 +47,7 @@ export default function Home() {
         <div className="grid">
           <Library userId={session.user.id} version={version} onChange={changed} onAddDeadline={setFormTarget} />
           <div className="stack">
+            <Suggestions version={version} onChange={changed} onAdd={setFormTarget} />
             <Deadlines version={version} onChange={changed} onEdit={setFormTarget} />
             <SearchPanel version={version} onAddDeadline={setFormTarget} />
           </div>

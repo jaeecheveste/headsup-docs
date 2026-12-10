@@ -17,12 +17,14 @@ export default function DeadlineForm({
   onSaved: () => void
 }) {
   const existing = target.deadline
-  const [kind, setKind] = useState<DeadlineKind>(existing?.kind ?? 'other')
-  const [title, setTitle] = useState(existing?.title ?? '')
-  const [dueDate, setDueDate] = useState(existing?.due_date ?? addDaysISO(30))
+  const suggestion = target.suggestion
+  const [kind, setKind] = useState<DeadlineKind>(existing?.kind ?? suggestion?.kind ?? 'other')
+  const [title, setTitle] = useState(existing?.title ?? suggestion?.title ?? '')
+  // A suggestion without a date leaves the field empty so the user has to pick one.
+  const [dueDate, setDueDate] = useState(existing?.due_date ?? (suggestion ? suggestion.due_date ?? '' : addDaysISO(30)))
   const [amount, setAmount] = useState(existing?.amount != null ? String(existing.amount) : '')
   const [currency, setCurrency] = useState(existing?.currency ?? 'ARS')
-  const [details, setDetails] = useState(existing?.details ?? target.details ?? '')
+  const [details, setDetails] = useState(existing?.details ?? target.details ?? suggestion?.snippet ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -43,7 +45,7 @@ export default function DeadlineForm({
     }
     const row = {
       document_id: target.documentId,
-      section_id: existing ? existing.section_id : target.sectionId ?? null,
+      section_id: existing ? existing.section_id : target.sectionId ?? suggestion?.section_id ?? null,
       kind,
       title: title.trim(),
       due_date: dueDate,
@@ -51,9 +53,13 @@ export default function DeadlineForm({
       currency: amountNumber === null ? null : currency,
       details: details.trim() || null,
     }
-    const { error } = existing
-      ? await supabase.from('deadlines').update(row).eq('id', existing.id)
-      : await supabase.from('deadlines').insert(row)
+    const { data: saved, error } = existing
+      ? await supabase.from('deadlines').update(row).eq('id', existing.id).select('id').single()
+      : await supabase.from('deadlines').insert({ ...row, source: suggestion ? 'extracted' : 'manual' }).select('id').single()
+    if (!error && suggestion) {
+      await supabase.from('deadline_suggestions')
+        .update({ status: 'accepted', deadline_id: saved.id }).eq('id', suggestion.id)
+    }
     setBusy(false)
     if (error) setError(error.message)
     else onSaved()
@@ -62,7 +68,7 @@ export default function DeadlineForm({
   return (
     <div className="overlay" onMouseDown={e => { if (e.target === e.currentTarget) onClose() }}>
       <form className="card modal" onSubmit={save} aria-label="Deadline">
-        <h2>{existing ? 'Edit deadline' : 'New deadline'}</h2>
+        <h2>{existing ? 'Edit deadline' : suggestion ? 'Add suggested deadline' : 'New deadline'}</h2>
         <p className="muted">For <strong>{target.documentName}</strong></p>
 
         <div className="two">

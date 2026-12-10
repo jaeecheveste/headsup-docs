@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, type DeadlineTarget, type DocumentRow } from '@/lib/supabase'
 import { chunkText } from '@/lib/chunk'
 import { ACCEPTED, extractText } from '@/lib/extract'
+import { errorText, findDeadlines } from '@/lib/functions'
 
 // gte-small costs ~0.5 s CPU per chunk and Edge Functions stop at ~2 s, so send
 // 2 chunks per call, one call at a time, and retry a call that gets cut off.
@@ -82,6 +83,26 @@ export default function Library({
       await supabase.storage.from('files').remove([path])
       throw e
     }
+
+    // Read the new document for dates. A failure here keeps the document; "Find dates" retries.
+    await findDates(doc.id, file.name)
+  }
+
+  async function findDates(documentId: number, name: string) {
+    setProgress({ file: name, step: 'Finding dates', done: 0, total: 1 })
+    try {
+      await findDeadlines(documentId, (done, total) =>
+        setProgress({ file: name, step: 'Finding dates', done, total: Math.max(total, 1) }))
+    } catch (e) {
+      setError(`${name}: finding dates failed (${e instanceof Error ? e.message : e}). Try "Find dates".`)
+    }
+  }
+
+  async function findDatesAgain(doc: DocumentRow) {
+    setError(null)
+    await findDates(doc.id, doc.name)
+    setProgress(null)
+    onChange()
   }
 
   async function handleFiles(files: FileList | null) {
@@ -127,7 +148,7 @@ export default function Library({
 
       {progress && (
         <div className="progress">
-          <div className="muted">{progress.step} · {progress.file} · {progress.done}/{progress.total} chunks</div>
+          <div className="muted">{progress.step} · {progress.file} · {progress.done}/{progress.total} {progress.step === 'Finding dates' ? 'sentences' : 'chunks'}</div>
           <div className="bar"><span style={{ width: `${(progress.done / Math.max(progress.total, 1)) * 100}%` }} /></div>
         </div>
       )}
@@ -146,6 +167,8 @@ export default function Library({
               <button className="ghost small" onClick={() => onAddDeadline({ documentId: doc.id, documentName: doc.name })}>
                 + Deadline
               </button>
+              <button className="ghost small" disabled={progress !== null} onClick={() => findDatesAgain(doc)}
+                title="Read this document again for dates and deadlines">Find dates</button>
               <button className="ghost small" onClick={() => remove(doc)} aria-label={`Delete ${doc.name}`}>✕</button>
             </span>
           </li>
@@ -153,13 +176,4 @@ export default function Library({
       </ul>
     </section>
   )
-}
-
-async function errorText(err: unknown): Promise<string> {
-  // FunctionsHttpError carries the Response; surface the function's own message.
-  const ctx = (err as { context?: Response }).context
-  if (ctx && typeof ctx.json === 'function') {
-    try { const body = await ctx.json(); if (body?.error) return body.error } catch { /* ignore */ }
-  }
-  return err instanceof Error ? err.message : String(err)
 }
